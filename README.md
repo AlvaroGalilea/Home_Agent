@@ -81,6 +81,16 @@ Si fallan, sigue funcionando la versión anterior.
 
 Comprueba el estado en `http://<ip-del-móvil>:8765/health` y los logs en la tarjeta del despliegue.
 
+**¿Sigue diciendo "Chat no autorizado" después de redesplegar?** Fíjate en la última línea del
+mensaje: `(vX · PID … · chats autorizados cargados: N)`.
+- Si no aparece esa línea, o `N` es 0, te está contestando una versión anterior. Puede que el
+  redespliegue haya fallado (revisa *Logs* y la pestaña *Pipelines*) o que quede una copia vieja
+  en marcha. Pulsa **Stop server** y después **Start server** en la app Homedroid, o reinicia el móvil.
+- Las variables van sin comillas (`TELEGRAM_CHAT_IDS=123456789`). Con *Replace the variables*
+  marcado, escríbelas todas con su valor.
+- Si en los logs aparece `409 Conflict`, hay otra copia del bot con el mismo token, por ejemplo
+  en tu PC.
+
 ## 5. Uso desde Telegram
 
 | Comando | Descripción |

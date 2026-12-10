@@ -1,6 +1,7 @@
 """Bot de Telegram: recibe comandos para gestionar los eventos vigilados."""
 
 import logging
+import os
 import threading
 import time
 from datetime import datetime
@@ -111,7 +112,8 @@ class Bot:
         if chat_id not in self.allowed:
             log.warning("Mensaje de chat no autorizado %s: %s", chat_id, text[:50])
             return (f"⛔ Chat no autorizado. Tu chat ID es {chat_id}.\n"
-                    "Ponlo en TELEGRAM_CHAT_IDS (variables del despliegue) y redespliega.")
+                    "Ponlo en TELEGRAM_CHAT_IDS (variables del despliegue) y redespliega.\n"
+                    f"(v{__version__} · PID {os.getpid()} · chats autorizados cargados: {len(self.allowed)})")
         handler = self._handlers.get(command)
         if not handler:
             return "Comando desconocido. Usa /help"
@@ -238,6 +240,9 @@ class Bot:
                 updates = self.api.get_updates(offset=offset, timeout=30)
                 backoff = 1
             except Exception as exc:  # noqa: BLE001
+                if "conflict" in str(exc).lower():
+                    log.error("Otra copia del bot está usando el mismo token (Telegram 409 Conflict). "
+                              "Detén la otra copia o reinicia el servidor de Homedroid.")
                 log.warning("getUpdates falló: %s (reintento en %ss)", exc, backoff)
                 self._stop.wait(backoff)
                 backoff = min(backoff * 2, 60)

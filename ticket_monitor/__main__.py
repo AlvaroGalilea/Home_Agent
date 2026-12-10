@@ -2,9 +2,11 @@
 
 import argparse
 import logging
+import os
 import signal
 import sys
 import threading
+import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -49,6 +51,44 @@ def seed_events(storage: Storage, events: list, default_interval: int) -> None:
                 int(e.get("interval", default_interval)),
             )
             log.info("Evento añadido desde config.json: %s", e["name"])
+
+
+def _pid_alive(pid: int) -> bool:
+    if os.name == "nt":  # os.kill(pid, 0) en Windows envía Ctrl+C; solo se usa en Linux/Android
+        return False
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().split(")")[-1].split()[0] != "Z"
+    except (OSError, IndexError):
+        return True
+
+
+def take_over_previous_instance(pid_file: Path) -> None:
+    """Cierra una copia anterior que siga viva (si no, contestaría con la configuración vieja)."""
+    try:
+        old = int(pid_file.read_text().strip())
+    except (OSError, ValueError):
+        old = 0
+    if old and old != os.getpid() and _pid_alive(old):
+        cmdline = Path(f"/proc/{old}/cmdline")
+        # Evita matar un proceso ajeno que haya reutilizado el PID.
+        if not cmdline.exists() or b"python" in cmdline.read_bytes():
+            log.warning("Cerrando la instancia anterior del bot (PID %s)", old)
+            try:
+                os.kill(old, signal.SIGTERM)
+                for _ in range(50):
+                    if not _pid_alive(old):
+                        break
+                    time.sleep(0.2)
+                else:
+                    os.kill(old, getattr(signal, "SIGKILL", signal.SIGTERM))
+            except OSError as exc:
+                log.warning("No se pudo cerrar el PID %s: %s", old, exc)
+    pid_file.parent.mkdir(parents=True, exist_ok=True)
+    pid_file.write_text(str(os.getpid()))
 
 
 def main(argv=None) -> int:
@@ -108,6 +148,7 @@ def main(argv=None) -> int:
         monitor.stop()
         bot.stop()
 
+    take_over_previous_instance(Path(cfg.data_dir) / "monitor.pid")
     signal.signal(signal.SIGINT, shutdown)
     signal.signal(signal.SIGTERM, shutdown)
 

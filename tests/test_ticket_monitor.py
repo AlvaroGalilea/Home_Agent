@@ -182,6 +182,22 @@ class ConfigTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _parse_chat_ids("abc")
 
+    @unittest.skipIf(__import__("os").name == "nt", "solo Linux/Android")
+    def test_previous_instance_is_terminated(self):
+        import subprocess, sys, tempfile
+        from pathlib import Path
+        from ticket_monitor.__main__ import take_over_previous_instance
+        old = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                pid_file = Path(d) / "monitor.pid"
+                pid_file.write_text(str(old.pid))
+                take_over_previous_instance(pid_file)
+                self.assertIsNotNone(old.wait(timeout=5))
+                self.assertEqual(pid_file.read_text(), str(__import__("os").getpid()))
+        finally:
+            old.kill()
+
     def test_missing_token_and_bad_number(self):
         from ticket_monitor.config import load_config
         with mock.patch.dict("os.environ", {}, clear=True), self.assertRaises(ValueError):
