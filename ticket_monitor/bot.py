@@ -234,7 +234,12 @@ class Bot:
         if args:
             event = self._parse_id(args)
             event = self.monitor.process_event(event)
-            return "Resultado:\n\n" + format_event(event)
+            reply = "Resultado:\n\n" + format_event(event)
+            result = getattr(self.monitor, "last_results", {}).get(event.id)
+            if isinstance(result, CheckResult) and not event.last_error:
+                how = f"🔎 {result.source} · " if result.source else "🔎 "
+                reply += f"\n\n{how}{result.detail[:500]}"
+            return reply
         self.monitor.check_now()
         return "🔄 Comprobando todos los eventos activos..."
 

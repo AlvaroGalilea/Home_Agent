@@ -247,6 +247,12 @@ class BotTests(unittest.TestCase):
     def test_non_command_is_ignored(self):
         self.assertIsNone(self.bot.handle_message(42, "hola"))
 
+    def test_check_explains_result(self):
+        self.bot.handle_message(42, "/add A | https://x.com")
+        self.monitor.process_event.side_effect = lambda e: e
+        self.monitor.last_results = {1: CheckResult(False, "no hay botón de compra activo", source="botón de compra")}
+        self.assertIn("🔎 botón de compra · no hay botón de compra activo", self.bot.handle_message(42, "/check 1"))
+
 
 class TelegramAPITests(unittest.TestCase):
     def test_get_updates_separates_http_and_poll_timeout(self):

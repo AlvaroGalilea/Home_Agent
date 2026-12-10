@@ -28,6 +28,7 @@ class Monitor:
     ):
         self.storage = storage
         self.checker = checker
+        self.last_results = {}  # id de evento -> último CheckResult (para explicar /check)
         self.notify = notify
         self.renotify_seconds = renotify_minutes * 60
         self.error_alert_threshold = error_alert_threshold
@@ -60,6 +61,7 @@ class Monitor:
         if event.error_count >= self.error_alert_threshold:
             self._alert(f"✅ {event.name}: la comprobación vuelve a funcionar.")
 
+        self.last_results[event.id] = result
         new_status = STATUS_AVAILABLE if result.available else STATUS_UNAVAILABLE
         fields = dict(last_checked=now, last_error=None, error_count=0, status=new_status)
         if result.fingerprint is not None:
