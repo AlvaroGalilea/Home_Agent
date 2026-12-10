@@ -95,7 +95,7 @@ mensaje: `(vX · PID … · chats autorizados cargados: N)`.
 
 | Comando | Descripción |
 |---|---|
-| `/add Nombre \| URL \| modo \| patrón \| segundos` | Añade un evento (solo Nombre y URL son obligatorios) |
+| `/add Nombre \| URL \| filtro \| segundos` | Añade un evento (solo Nombre y URL son obligatorios; el tipo de web se detecta solo) |
 | `/list` | Lista eventos con su estado (🟢 disponible, 🔴 no, ⚠️ error, ⏸️ pausado) |
 | `/check [ID]` | Comprueba ahora uno o todos |
 | `/pause ID` · `/resume ID` | Pausa / reanuda un evento |
@@ -103,25 +103,50 @@ mensaje: `(vX · PID … · chats autorizados cargados: N)`.
 | `/remove ID` | Elimina un evento |
 | `/modes` · `/status` · `/help` · `/id` | Información |
 
-### Modos de detección
+### Detección automática (por defecto)
+
+No hace falta indicar ningún modo: con `/add Nombre | URL` el bot averigua solo cómo vigilar la
+página y te contesta con lo que ha detectado (`🔎 Detectado: …`). Prueba, por orden:
+
+1. **Clorian** (Guggenheim Bilbao y otros museos/espacios): consulta directamente las sesiones,
+   aunque la web las cargue con JavaScript. Avisa también de cada sesión nueva que salga a la venta.
+2. **Datos estructurados schema.org** (JSON-LD que muchas ticketeras publican para Google:
+   Eventbrite, Entradas.com, Dice, muchas webs de salas y teatros…): disponibilidad de cada evento
+   (`InStock`, `SoldOut`, `PreOrder`…).
+3. **Botón de compra**: busca un botón activo tipo *Comprar / Buy / Reservar / Erosi*; si no lo hay,
+   indica el texto que lo impide (*Agotado, Sold out, Próximamente, Agortuta…*).
+
+El tercer campo opcional es un **filtro**: solo avisa de las sesiones que lo contengan
+(`12-24 meses`, `euskera`, `17/01`; varias con `;`). Los campos tras la URL pueden ir en cualquier orden.
+
+```
+/add Baby Art | https://tickets.guggenheim-bilbao.eus/es/396-visitas-guiadas-actividades/1795-baby-art/info
+/add Baby Art 12-24 | https://tickets.guggenheim-bilbao.eus/es/396-visitas-guiadas-actividades/1795-baby-art/info | 12-24 meses | 120
+/add Concierto | https://web.com/evento
+```
+
+Si la respuesta dice que la página "se carga con JavaScript" y no es Clorian, esa web necesita una
+integración específica (o usa `changed`).
+
+### Modos manuales (avanzado)
+
+Puedes forzar un modo poniéndolo tras la URL:
 
 | Modo | Disponible cuando… | Ejemplo de patrón |
 |---|---|---|
-| `not_contains` *(por defecto)* | el texto **desaparece** de la página | `Agotado`, `Sold out` |
+| `auto` *(por defecto)* | lo decide la detección automática | filtro opcional |
+| `not_contains` | el texto **desaparece** de la página | `Agotado` (por defecto), `Sold out` |
 | `contains` | el texto **aparece** | `Comprar entradas` |
 | `regex` | la expresión regular encuentra coincidencia | `\d+ entradas disponibles` |
 | `selector` | existe el selector CSS (opcional `selector :: texto`) | `button.buy :: Comprar` |
 | `changed` | cambia el contenido de la página (o del selector indicado) | `#tickets` o vacío |
+| `clorian` | alguna sesión de Clorian pasa a estar **a la venta** | filtro opcional |
 
 ```
-/add Coldplay Madrid | https://web.com/coldplay | not_contains | Agotado
 /add Final Copa | https://web.com/final | contains | Comprar entradas | 120
 /add Festival | https://web.com/fest | selector | button.buy :: Comprar
 /add Web del club | https://club.com/entradas | changed
 ```
-
-Consejo: abre la página en el navegador cuando esté agotada y busca el texto exacto que
-aparece (p. ej. "Agotado"); úsalo con `not_contains`.
 
 **Avisos que recibirás:**
 - cuando un evento pasa a estar disponible;

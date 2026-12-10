@@ -9,7 +9,7 @@ from typing import Callable, Dict, List, Optional
 from urllib.parse import urlparse
 
 from . import __version__
-from .checker import MODES
+from .checker import MODES, CheckResult
 from .monitor import Monitor
 from .storage import STATUS_AVAILABLE, STATUS_ERROR, STATUS_UNAVAILABLE, Event, Storage
 from .telegram_api import TelegramAPI
@@ -33,15 +33,19 @@ COMMANDS = [
 HELP = """🎟️ Monitor de entradas v{version}
 
 Añadir un evento (campos separados por | ):
-/add Nombre | URL | modo | patrón | segundos
+/add Nombre | URL
+/add Nombre | URL | filtro | segundos
 
-Solo Nombre y URL son obligatorios. Por defecto:
-modo = not_contains, patrón = "Agotado", segundos = {interval}
+El bot detecta solo el tipo de web (Clorian, datos de la ticketera, botón de compra…)
+y te dice qué ha encontrado. El filtro es opcional: solo avisa de sesiones que lo contengan
+(p.ej. "12-24 meses", "euskera", "17/01"; varias con ';'). Por defecto, cada {interval}s.
 
 Ejemplos:
-/add Coldplay Madrid | https://web.com/evento | not_contains | Agotado
-/add Final Copa | https://web.com/final | contains | Comprar entradas | 120
-/add Festival | https://web.com/fest | selector | button.buy :: Comprar
+/add Baby Art | https://tickets.guggenheim-bilbao.eus/es/396-visitas-guiadas-actividades/1795-baby-art/info
+/add Baby Art 12-24 | https://tickets.guggenheim-bilbao.eus/es/396-visitas-guiadas-actividades/1795-baby-art/info | 12-24 meses | 120
+
+Avanzado (forzar un modo, ver /modes):
+/add Concierto | https://web.com/evento | not_contains | Agotado
 /add Web club | https://club.com/entradas | changed
 
 Otros comandos:
@@ -160,25 +164,46 @@ class Bot:
     def cmd_add(self, args: str) -> str:
         parts = [p.strip() for p in args.split("|")]
         if len(parts) < 2 or not parts[0] or not parts[1]:
-            return "Uso: /add Nombre | URL | modo | patrón | segundos\nMira /help"
+            return "Uso: /add Nombre | URL | filtro opcional | segundos\nMira /help"
         name, url = parts[0], parts[1]
-        mode = (parts[2] if len(parts) > 2 and parts[2] else "not_contains").lower()
-        pattern = parts[3] if len(parts) > 3 else ""
-        interval = self._validate_interval(parts[4]) if len(parts) > 4 and parts[4] else self.default_interval
+        # Después de la URL, en cualquier orden: un modo conocido, un número (segundos) o un texto (patrón/filtro).
+        mode, pattern, interval = "auto", "", self.default_interval
+        for extra in parts[2:]:
+            if not extra:
+                continue
+            if extra.lower() in MODES:
+                mode = extra.lower()
+            elif extra.isdigit():
+                interval = self._validate_interval(extra)
+            elif not pattern:
+                pattern = extra
 
         parsed = urlparse(url)
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
             return "URL no válida (debe empezar por http:// o https://)"
-        if mode not in MODES:
-            return f"Modo '{mode}' no válido. Usa /modes"
         if mode == "not_contains" and not pattern:
             pattern = "Agotado"
         if mode in ("contains", "regex", "selector") and not pattern:
             return f"El modo '{mode}' necesita un patrón"
+        if mode == "clorian":
+            from .clorian import parse_url
+            parse_url(url)
 
         event = self.storage.add_event(name, url, mode, pattern, interval)
         self.monitor.check_now_event(event.id)
-        return "✅ Evento añadido (se comprobará en unos segundos):\n\n" + format_event(event)
+        return "✅ Evento añadido:\n\n" + format_event(event) + self._preview(event)
+
+    def _preview(self, event: Event) -> str:
+        """Primera comprobación para contar qué se ha detectado (los avisos llegan aparte)."""
+        try:
+            result = self.monitor.checker.check(event.url, event.mode, event.pattern, None)
+        except Exception as exc:  # noqa: BLE001
+            return f"\n\n⚠️ Primera comprobación fallida: {str(exc)[:200]}"
+        if not isinstance(result, CheckResult):
+            return ""
+        how = f"🔎 Detectado: {result.source}\n" if result.source else ""
+        state = "🟢 Disponible" if result.available else "🔴 No disponible"
+        return f"\n\n{how}{state} · {result.detail}"
 
     def cmd_remove(self, args: str) -> str:
         event = self._parse_id(args)

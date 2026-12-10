@@ -40,7 +40,7 @@ def seed_events(storage: Storage, events: list, default_interval: int) -> None:
         if not e.get("name") or not e.get("url"):
             log.warning("Evento de config.json ignorado (falta name/url): %s", e)
             continue
-        mode = e.get("mode", "not_contains")
+        mode = e.get("mode", "auto")
         if mode not in MODES:
             log.warning("Evento '%s' ignorado: modo '%s' no válido", e["name"], mode)
             continue

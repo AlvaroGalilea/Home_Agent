@@ -2,6 +2,7 @@
 
 import hashlib
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Optional
 
@@ -9,11 +10,15 @@ import requests
 from bs4 import BeautifulSoup
 
 MODES = {
+    "auto": "(por defecto) Detecta solo el tipo de web: Clorian, datos estructurados o botón de compra. "
+            "Patrón opcional para filtrar sesiones (varias con ';')",
     "not_contains": "Disponible cuando el texto DESAPARECE (p.ej. 'Agotado', 'Sold out')",
     "contains": "Disponible cuando el texto APARECE (p.ej. 'Comprar entradas')",
     "regex": "Disponible cuando la expresión regular encuentra coincidencia",
     "selector": "Disponible cuando existe el selector CSS (opcional: 'selector :: texto')",
     "changed": "Avisa cuando cambia el contenido de la página (o del selector CSS indicado)",
+    "clorian": "Webs de Clorian (p.ej. Guggenheim): avisa cuando alguna sesión pasa a estar a la venta. "
+               "Patrón opcional para filtrar sesiones (varias con ';')",
 }
 
 SELECTOR_TEXT_SEP = "::"
@@ -24,6 +29,19 @@ class CheckResult:
     available: bool
     detail: str
     fingerprint: Optional[str] = None
+    news: bool = False  # hay elementos nuevos disponibles respecto a la comprobación anterior
+    source: str = ""  # cómo se ha comprobado (modo auto)
+
+
+def _norm(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text or "")
+    return re.sub(r"\s+", "", "".join(c for c in text if not unicodedata.combining(c))).casefold()
+
+
+def filter_matches(text: str, pattern: str) -> bool:
+    """Filtro opcional (varias opciones con ';'), sin distinguir mayúsculas, tildes ni espacios."""
+    options = [_norm(o) for o in (pattern or "").split(";") if o.strip()]
+    return not options or any(o in _norm(text) for o in options)
 
 
 def page_text(html: str) -> str:
@@ -41,6 +59,11 @@ def evaluate(html: str, mode: str, pattern: str, previous_fingerprint: Optional[
     """Evalúa el HTML según el modo. Función pura, sin red."""
     if mode not in MODES:
         raise ValueError(f"Modo desconocido: {mode}")
+    if mode == "clorian":
+        raise ValueError("El modo 'clorian' consulta la API de Clorian, no el HTML")
+    if mode == "auto":
+        from .auto import evaluate_auto
+        return evaluate_auto(html, pattern, previous_fingerprint)
 
     if mode in ("contains", "not_contains"):
         if not pattern:
@@ -81,6 +104,7 @@ def evaluate(html: str, mode: str, pattern: str, previous_fingerprint: Optional[
 class Checker:
     def __init__(self, user_agent: str, timeout: int = 20, session: Optional[requests.Session] = None):
         self.timeout = timeout
+        self._clorian = None
         self.session = session or requests.Session()
         self.session.headers.update({
             "User-Agent": user_agent,
@@ -93,5 +117,18 @@ class Checker:
         resp.raise_for_status()
         return resp.text
 
+    def _clorian_client(self):
+        if self._clorian is None:
+            from .clorian import ClorianClient
+            self._clorian = ClorianClient(self.session, self.timeout)
+        return self._clorian
+
     def check(self, url: str, mode: str, pattern: str, previous_fingerprint: Optional[str] = None) -> CheckResult:
-        return evaluate(self.fetch(url), mode, pattern, previous_fingerprint)
+        if mode == "clorian":
+            return self._clorian_client().check(url, pattern, previous_fingerprint)
+        html = self.fetch(url)
+        if mode == "auto":
+            from .auto import is_clorian
+            if is_clorian(html):
+                return self._clorian_client().check(url, pattern, previous_fingerprint, html=html)
+        return evaluate(html, mode, pattern, previous_fingerprint)

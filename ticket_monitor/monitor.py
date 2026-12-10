@@ -65,7 +65,7 @@ class Monitor:
         if result.fingerprint is not None:
             fields["fingerprint"] = result.fingerprint
 
-        became_available = result.available and event.status != STATUS_AVAILABLE
+        became_available = result.available and (event.status != STATUS_AVAILABLE or result.news)
         renotify = (
             result.available and not became_available and self.renotify_seconds > 0
             and now - event.last_notified >= self.renotify_seconds
@@ -76,6 +76,8 @@ class Monitor:
 
         if became_available or renotify:
             prefix = "🔔 ¡CAMBIO DETECTADO!" if event.mode == "changed" else "🎟️ ¡ENTRADAS DISPONIBLES!"
+            if result.news and event.status == STATUS_AVAILABLE and event.mode != "changed":
+                prefix = "🆕 ¡NUEVAS SESIONES A LA VENTA!"
             if renotify:
                 prefix = "🔁 Siguen disponibles"
             self._alert(f"{prefix}\n{event.name}\n{result.detail}\n{event.url}")
