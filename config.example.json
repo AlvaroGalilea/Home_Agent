@@ -1,0 +1,19 @@
+{
+  "telegram_token": "PON_AQUI_EL_TOKEN_DE_BOTFATHER",
+  "allowed_chat_ids": [],
+  "data_dir": "data",
+  "default_interval": 300,
+  "min_interval": 30,
+  "request_timeout": 20,
+  "renotify_minutes": 30,
+  "error_alert_threshold": 5,
+  "events": [
+    {
+      "name": "Ejemplo - quitar o editar",
+      "url": "https://example.com/",
+      "mode": "contains",
+      "pattern": "Example Domain",
+      "interval": 600
+    }
+  ]
+}
