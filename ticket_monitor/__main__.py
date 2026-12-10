@@ -74,7 +74,9 @@ def main(argv=None) -> int:
         log.error("No se pudo conectar con Telegram (¿token correcto? ¿hay internet?): %s", exc)
         return 1
 
-    if not cfg.allowed_chat_ids:
+    if cfg.allowed_chat_ids:
+        log.info("Chats autorizados: %s", cfg.allowed_chat_ids)
+    else:
         log.warning("No hay chats autorizados: escribe /id al bot y pon tu chat ID en TELEGRAM_CHAT_IDS")
 
     storage = Storage(cfg.db_path)

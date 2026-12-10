@@ -52,8 +52,17 @@ class Config:
 
 def _parse_chat_ids(value) -> List[int]:
     if isinstance(value, str):
-        value = [v for v in value.replace(";", ",").split(",") if v.strip()]
-    return [int(v) for v in (value or [])]
+        value = value.replace(";", ",").replace(" ", ",").split(",")
+    ids = []
+    for v in value or []:
+        s = str(v).strip().strip("\"'").strip()
+        if not s:
+            continue
+        try:
+            ids.append(int(s))
+        except ValueError:
+            raise ValueError(f"Chat ID no válido en TELEGRAM_CHAT_IDS: {v!r} (debe ser un número)")
+    return ids
 
 
 def load_config(path: Optional[str] = None) -> Config:

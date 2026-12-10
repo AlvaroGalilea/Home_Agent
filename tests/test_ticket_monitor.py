@@ -175,6 +175,13 @@ class ConfigTests(unittest.TestCase):
         self.assertIn(os.path.join("share", "ticket-monitor"), cfg.data_dir)
         self.assertNotIn(os.getcwd(), cfg.data_dir)
 
+    def test_chat_ids_tolerate_quotes_and_spaces(self):
+        from ticket_monitor.config import _parse_chat_ids
+        self.assertEqual(_parse_chat_ids(' "123456789" '), [123456789])
+        self.assertEqual(_parse_chat_ids("'1' -2;3"), [1, -2, 3])
+        with self.assertRaises(ValueError):
+            _parse_chat_ids("abc")
+
     def test_missing_token_and_bad_number(self):
         from ticket_monitor.config import load_config
         with mock.patch.dict("os.environ", {}, clear=True), self.assertRaises(ValueError):

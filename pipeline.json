@@ -1,0 +1,5 @@
+{
+  "steps": [
+    {"name": "Tests", "run": ".venv/bin/python -m unittest discover -s tests"}
+  ]
+}
